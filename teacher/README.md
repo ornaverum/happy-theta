@@ -109,6 +109,14 @@ js/quiz-builder.js          the Quiz Builder app
   randomized. Sorts: bank order (drag), recently changed, difficulty, objective, unit, type, title.
 - Text markup: `**bold**`, `*italic*`, `x^2^`, `v~0~`, `` `code` ``, LaTeX in `\( … \)` (preview uses KaTeX from
   cdnjs; Canvas renders it itself). One image per question (pasted or chosen; big ones are scaled to 1000 px).
+- Pictures are stored once, outside the save (2026-11-19): `shared/gate.js` keeps each picture in IndexedDB
+  (`happytheta-qassets`, key = an id made from its content) and the bank/quiz save holds `image: {name, mime, alt,
+  ref}`. `HT.files` packs on write and fills `image.data` back in on read, so the pages see whole pictures.
+  A new picture stays inline until IndexedDB has it, then the save is re-written with the reference. Older saves
+  (in every account/guest space on the computer) are converted when a Teacher Tools page opens. Signed-in
+  teachers' pictures are copied to the server (`/api/assets`) and fetched on other computers. Downloaded bank and
+  quiz files, backups and Canvas exports carry the pictures inline. Same picture in several questions/banks →
+  stored once.
 - Randomizing: variables with min/max/step, worked values (`a = (v1 - v0)/t`), an optional condition
   (`v1 > v0 + 2`), re-rolled up to 300 times. Text templates: `{v0}`, `{v0:3s}` (sig figs), `{v0:2f}` (decimals),
   `{=F/m}` (inline expression). Numerical answers can be a formula. Functions: sqrt, sin/cos/tan (radians),
@@ -135,3 +143,22 @@ pre-computed value sets that honour the condition; numerical only, text may show
 **Versions** (N rolls in a "pick 1" group — works for every type), or **One roll**. Canvas has no unit box, so
 numerical questions get "Give your answer in (unit)." (setting). Import in Canvas: Settings › Import Course Content ›
 QTI .zip file.
+
+## Theta Canvas (Canvas course content)
+
+`canvas.html` + `js/canvas.js` (app) + `js/canvas-api.js` (connection; also used by Quiz Builder). Needs a teacher
+account and `CANVAS_TOKEN_KEY` on the server (see `server/README.md`). The teacher connects once with a Canvas
+access token (saved encrypted to their account); the course choice is remembered per browser.
+
+Tabs: **Assignments** (by group; create/edit/delete, publish, group weights on/off, groups with weights, delete a
+group moving its assignments), **Quizzes** (Classic + New Quizzes: settings, publish, delete, view questions —
+Classic questions can be renamed/re-worded/re-pointed or removed; empty quiz; import a QTI .zip), **Modules**
+(add/rename/lock/reorder/publish/delete; items: add assignment/quiz/page/header/link, reorder, indent, move to another
+module, publish, remove), **Pages** (create/edit HTML/publish/front page/delete), **Announcements** (post now or
+scheduled, edit, delete), **Dates** (due/available/until for every assignment and quiz; select rows and shift by N
+days; save only what changed). HTML previews render in sandboxed iframes.
+
+Quiz Builder: **Send to Canvas** builds the same QTI package and imports it through the API (Classic or New Quizzes,
+question bank name), polls until Canvas finishes and lists Canvas's import notes. **Download .zip** still works.
+
+Theta Canvas never reads students, submissions or grades; the server refuses those requests (see `server/canvas.js`).
