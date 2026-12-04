@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Theta Synth</title>
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b2a4a'/%3E%3Cpath d='M5 26V20M9 26V12M13 26V17M17 26V8M21 26V19M25 26V22' stroke='%23ffd23f' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+	<link rel="stylesheet" href="css/synth.css" />
+</head>
+<body>
+<header class="top">
+	<a class="home" href="../index.html" title="All apps">←</a>
+	<h1 class="wordmark">Theta Synth</h1>
+	<input id="patchName" class="patch-name" type="text" maxlength="60" aria-label="Patch name" hidden />
+	<nav class="top-actions">
+		<button type="button" class="btn ghost" id="galleryBtn" hidden>Presets</button>
+		<button type="button" class="btn ghost icon" id="undoBtn" title="Undo (Ctrl+Z)" hidden>↶</button>
+		<button type="button" class="btn ghost icon" id="redoBtn" title="Redo (Ctrl+Y)" hidden>↷</button>
+		<button type="button" class="btn ghost" id="openBtn">Open…</button>
+		<button type="button" class="btn ghost" id="saveBtn" hidden>Save</button>
+		<button type="button" class="btn ghost" id="wavBtn" hidden title="Download the shown note as a .wav file">WAV</button>
+		<button type="button" class="btn ghost" id="helpBtn">How it works</button>
+		<input type="file" id="fileIn" accept=".json,application/json" hidden />
+	</nav>
+</header>
+
+<!-- Step 1: choose a starting point -->
+<main id="gallery" class="gallery">
+	<p class="lede">Every sound here is built the way an <b>inverse FFT</b> works: choose how strong each harmonic is, and the synth adds them up into a waveform. Pick a starting point, then reshape its spectrum.</p>
+	<section id="continueSec" hidden>
+		<h2 class="label">Continue</h2>
+		<div class="cards" id="continueCards"></div>
+	</section>
+	<section>
+		<h2 class="label">Start from a waveform</h2>
+		<div class="cards" id="waveCards"></div>
+	</section>
+	<section>
+		<h2 class="label">Start from an instrument <span class="sub">(these change over time)</span></h2>
+		<div class="cards" id="instCards"></div>
+	</section>
+</main>
+
+<!-- Step 2: edit -->
+<main id="editor" class="editor" hidden>
+	<div class="main-col">
+		<section class="panel">
+			<div class="panel-head">
+				<h2>Spectrum</h2>
+				<div class="seg" role="group" aria-label="Edit tool">
+					<button type="button" data-tool="points" class="on" title="Drag points; click to add one; double-click a point to delete it">Points</button>
+					<button type="button" data-tool="draw" title="Drag to draw the envelope freehand">Draw</button>
+				</div>
+				<label class="chk"><input type="checkbox" id="fftChk" checked /> Measured FFT</label>
+				<button type="button" class="btn ghost small" id="flatBtn" title="Set this keyframe's envelope to 0 dB everywhere">Flatten</button>
+			</div>
+			<div class="keytrack">
+				<label for="ktRange">Envelope follows the note</label>
+				<input type="range" id="ktRange" min="0" max="100" step="1" />
+				<output id="ktOut"></output>
+				<span class="kt-help" id="ktHelp"></span>
+			</div>
+			<canvas id="spec" class="plot" height="300"></canvas>
+			<p class="readout" id="readout">&nbsp;</p>
+		</section>
+
+		<section class="panel">
+			<div class="panel-head">
+				<h2>Over time</h2>
+				<span class="kf-label" id="kfLabel"></span>
+				<button type="button" class="btn ghost small" id="kfPrev" title="Previous keyframe">◀</button>
+				<button type="button" class="btn ghost small" id="kfNext" title="Next keyframe">▶</button>
+				<button type="button" class="btn small" id="kfAdd">+ Keyframe</button>
+				<button type="button" class="btn ghost small" id="kfDel">Delete</button>
+			</div>
+			<div class="kf-row">
+				<label>Keyframe time <input type="number" id="kfTime" min="0" max="30" step="0.01" /> s</label>
+				<label>Release <input type="range" id="relRange" min="0.01" max="3" step="0.01" /> <output id="relOut"></output></label>
+				<span class="legend"><span>−72 dB</span><i class="ramp"></i><span>0 dB</span></span>
+			</div>
+			<canvas id="heat" class="plot" height="230"></canvas>
+			<p class="hint" id="heatHint"></p>
+		</section>
+	</div>
+
+	<aside class="side-col">
+		<section class="panel">
+			<h2>Source</h2>
+			<select id="srcSel" aria-label="Source waveform"></select>
+			<p class="small-note" id="srcBlurb"></p>
+			<label class="param" id="srcParamRow" hidden><span id="srcParamLabel"></span> <input type="range" id="srcParam" /> <output id="srcParamOut"></output></label>
+		</section>
+		<section class="panel">
+			<h2>Waveform <span class="sub" id="waveSub"></span></h2>
+			<canvas id="wave" class="plot" height="120"></canvas>
+		</section>
+		<section class="panel">
+			<h2>Velocity</h2>
+			<label class="param">Preview velocity <input type="range" id="pvRange" min="0.05" max="1" step="0.01" /> <output id="pvOut"></output></label>
+			<label class="param">Soft notes quieter by <input type="range" id="vlRange" min="0" max="40" step="1" /> <output id="vlOut"></output></label>
+			<label class="param">Soft notes darker by <input type="range" id="vbRange" min="0" max="12" step="0.5" /> <output id="vbOut"></output></label>
+			<p class="small-note">Mouse: click lower on a key to play louder. Computer keys use the preview velocity. MIDI keyboards send their own.</p>
+		</section>
+		<section class="panel">
+			<h2>Output</h2>
+			<label class="param">Volume <input type="range" id="volRange" min="0" max="1" step="0.01" /> <output id="volOut"></output></label>
+			<canvas id="scope" class="plot" height="90"></canvas>
+			<button type="button" class="btn ghost small" id="midiBtn">Connect MIDI keyboard</button>
+			<p class="small-note" id="midiStatus"></p>
+		</section>
+	</aside>
+</main>
+
+<footer class="kb-wrap" id="kbWrap">
+	<div class="kb-bar">
+		<button type="button" class="btn ghost small" id="octDown" title="Octave down (←)">− Oct</button>
+		<span id="octLabel"></span>
+		<button type="button" class="btn ghost small" id="octUp" title="Octave up (→)">+ Oct</button>
+		<span class="kb-hint">Keys <kbd>Z</kbd>–<kbd>M</kbd> and <kbd>Q</kbd>–<kbd>U</kbd> play · <kbd>Space</kbd> sustain · <kbd>Esc</kbd> stop all</span>
+		<span class="kb-status" id="audioStatus">Sound starts when you play a key.</span>
+	</div>
+	<div class="keyboard" id="keyboard"></div>
+</footer>
+
+<dialog id="help" class="help">
+	<form method="dialog"><button class="close" aria-label="Close">×</button></form>
+	<h2>How Theta Synth works</h2>
+	<p>A steady musical note is periodic, so its spectrum is a set of <b>harmonics</b> at f₀, 2f₀, 3f₀… An FFT turns a waveform into those harmonic strengths; this synth runs it backwards. For every note it builds the harmonic list, runs an <b>inverse FFT</b> to get one cycle of the waveform, and loops that cycle at the note's pitch.</p>
+	<h3>Source × envelope</h3>
+	<p>The <b>source</b> (sawtooth, square…) sets the fine pattern of the harmonics: which ones exist and how they fall off. The <b>envelope</b> (the line you drag) is a gain in decibels laid over it, like a filter or an instrument's body. The bars show the result: source + envelope, in dB.</p>
+	<h3>The frequency axis</h3>
+	<p>The horizontal axis is in octaves (log frequency). <b>Envelope follows the note</b> decides what “the same envelope” means on different keys:</p>
+	<ul>
+		<li><b>100%</b>: the envelope is tied to harmonic numbers. Harmonic 3 gets the same gain on every key, so every note has the same tone colour.</li>
+		<li><b>0%</b>: the envelope is fixed in hertz, like the formants of a voice or the resonances of a violin body. Low notes have many harmonics under a peak; high notes have few.</li>
+		<li>In between, the envelope slides part of the way. Play different notes and watch the bars move.</li>
+	</ul>
+	<p>The top axis counts harmonics; the bottom axis shows hertz for the note shown (the last one you played).</p>
+	<h3>Time</h3>
+	<p>Add <b>keyframes</b> to make the envelope change while a note sounds. The lower plot is the note's spectrogram: frequency across, time downward, colour for loudness. The last keyframe is held for as long as the key is down; <b>Release</b> is how long the note takes to fade after you let go.</p>
+	<h3>Velocity</h3>
+	<p>Soft notes can be quieter and darker: at the softest velocity the whole spectrum drops by “quieter by”, and the top tilts down by “darker by” decibels per octave.</p>
+	<h3>Measured FFT</h3>
+	<p>The thin line over the bars is a live FFT of what the speakers are getting. It should sit on top of the bars, which closes the loop: spectrum → inverse FFT → sound → FFT → the same spectrum.</p>
+	<h3>Keys</h3>
+	<p><kbd>Z</kbd> row = lower octave (black keys on <kbd>S D G H J</kbd>), <kbd>Q</kbd> row = upper octave. <kbd>←</kbd>/<kbd>→</kbd> change octave, <kbd>Space</kbd> is a sustain pedal, <kbd>Esc</kbd> stops everything, <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo and redo.</p>
+	<p class="small-note">Limits: only exact harmonics, so bells and drums (inharmonic sounds) and noise can't be made yet. Work saves itself in this browser; <b>Save</b> downloads a <code>.synth.json</code> file.</p>
+</dialog>
+
+<script src="js/dsp.js"></script>
+<script src="js/presets.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
