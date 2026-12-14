@@ -111,14 +111,8 @@ api.use((req, res, next) => {
 api.use(auth.loadUser);
 // Shared activity library for Theta Scheduler (teachers only; its own larger body limit)
 api.use('/library', require('./library'));
-// Shared question library for Theta Questions / Quiz Builder (teachers only; its own larger body limit)
-api.use('/qlibrary', require('./qlibrary'));
-// Theta Canvas: course-content calls to the teacher's Canvas (teachers only; allowlisted; own body limit)
-api.use('/canvas', require('./canvas'));
 // Signed-in users' saved work (synced from the browser; its own larger body limit)
 api.use('/docs', require('./docs'));
-// Pictures in Theta Questions banks / Quiz Builder quizzes, stored once by content id (teachers only)
-api.use('/assets', require('./assets'));
 api.use(express.json({ limit: '16kb' }));
 
 /* Create an account, or (for an email not yet confirmed) send a fresh confirmation link.

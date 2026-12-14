@@ -10,7 +10,6 @@ server.js     the API (routes below)
 auth.js       pass phrase hashing (scrypt), cookie sessions, one-time email links
 passphrase.js makes up pass phrases (4–6 word camelCase sentences) and checks a phrase is one of ours
 docs.js       signed-in users' saved work (/api/docs), synced from the browser by shared/gate.js
-assets.js     pictures in Theta Questions banks / Quiz Builder quizzes (/api/assets), stored once by content id
 bundle.js     the backup-file format ("Export all my work"), used by teacher.js export / import
 mail.js       sends the confirmation and pass-phrase-reset emails
 db.js         SQLite tables: users, sessions, email_tokens, messages
@@ -88,59 +87,6 @@ get 403). It creates its own table, `library_items` (owner, JSON item, version, 
 Items keep only: title, type/interaction tags (id, label, color), assessment, expected minutes, in class,
 meetings spanned, objective codes (AP-style, e.g. `1.2.A`, `2.4.A.3`; science practices as `SP-1.A`), a
 topic hint, http(s) links and notes. Course dates are never sent.
-
-## Question library (Theta Questions / Quiz Builder)
-
-`qlibrary.js` is the same idea for single questions, mounted at `/api/qlibrary` (teachers only; 12 MB body
-limit because questions may carry an image). Its table, `question_library` (owner, `{question, course}` JSON,
-version, forked_from, pulls), is created on start — no migration step. A question is stored in the bank's own
-shape (see `teacher/js/qb-core.js`); the server keeps known fields with size limits, images ≤ ~1 MB.
-
-- `GET /qlibrary` — search: `q`, `type` (mc,ma,num,match), `course` (framework id), `codes` (same/narrower/broader
-  objective), `unit`, `topic`, `diffMin`/`diffMax`, `randomized` (1/0), `mine`, `sort` (new|popular|difficulty),
-  `limit`/`offset`. Results leave out image data (`hasImage` says there is one).
-- `GET /qlibrary/facets`, `GET /qlibrary/versions?ids=`, `GET /qlibrary/:id` (with the image),
-  `POST /qlibrary/:id/pull` (counts a pull).
-- `POST /qlibrary/batch` (`{entries:[{question, course, id?, baseVersion?}]}`, up to 200): your own id → update
-  (stale `baseVersion` → `conflict`), someone else's id → a new item `forked_from` it, no id → new item.
-- `DELETE /qlibrary/:id` — owner only, JSON body `{}`.
-
-Question banks and quizzes themselves sync like other saves (`docs.js` tools `qbank`, `qquiz`, teachers only).
-Their pictures are kept separately (`assets.js`, table `user_assets`, teachers only): the saves hold
-`image: {name, mime, alt, ref}` and the picture is stored once under `ref` = `i` + 28 base-36 digits (cyrb128 of the
-data: URL; `picId` in assets.js and shared/gate.js must match — the server checks it).
-- `GET /assets` → `{ids, bytes, quota}` (also deletes, once a day, pictures over a day old that no save uses)
-- `POST /assets/fetch` `{ids}` → `{assets: [{id, mime, data}]}` (about 8 MB per answer; ask again for the rest)
-- `POST /assets/put` `{assets: [{id, data}]}` → `{stored, errors}`; `GET /assets/:id`
-Limits: 3 MB per picture (`ASSET_MAX_BYTES`), 200 MB per account (`ASSET_QUOTA_BYTES`). `teacher.js export` puts
-the pictures back inside the banks.
-
-## Theta Canvas (Canvas API, course content only)
-
-`canvas.js`, mounted at `/api/canvas` (teachers only), lets `teacher/canvas.html` and Quiz Builder work on a
-teacher's Canvas course with their own Canvas access token. **Turn it on** by adding a key to
-`/etc/happytheta/api.env` and restarting:
-
-```bash
-echo "CANVAS_TOKEN_KEY=$(openssl rand -base64 32)" | sudo tee -a /etc/happytheta/api.env
-sudo systemctl restart happytheta-api
-```
-
-Keep the key secret and don't change it (saved tokens would stop decrypting; teachers would re-enter them).
-`CANVAS_ALLOWED_HOSTS` (default `*.instructure.com`) limits which Canvas addresses can be used. Without the key
-the app says it isn't switched on.
-
-- Tokens: table `canvas_tokens` (one per user): AES-256-GCM with the key (bound to the user id), last 4 characters
-  kept as a hint. Never logged, never returned. `DELETE /canvas/connection` forgets it.
-- `POST /canvas/call {method, path, query, body}` forwards to Canvas only if the path is on the allowlist in
-  `canvas.js` (`ROUTES`: assignments, assignment groups, classic quizzes + questions + groups, New Quizzes + items,
-  modules + items, pages, discussion topics/announcements, content migrations, progress, `users/self`, the teacher's
-  own course list). Users, enrollments, submissions, grades, gradebook, analytics, discussion entries… are refused;
-  `include[]` is limited to harmless values and student-related query options are refused; student-related fields
-  (submission, needs_grading_count, overrides, all_dates, enrollments, …) are stripped from every response
-  (`SCRUB`). GETs follow Canvas's `Link` pages (same host only).
-- `POST /canvas/qti {courseId, name, data, newQuizzes, bankName}` creates a `qti_converter` content migration,
-  uploads the zip to the address Canvas gives (without the token), and returns the migration to poll.
 
 ## Email setup
 
